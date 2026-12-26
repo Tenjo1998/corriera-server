@@ -85,8 +85,18 @@ wss.on('connection', ws => {
   ws.on('pong', () => { ws.alive = true; });
 
   ws.on('message', raw => {
+    const str = raw.toString();
+    // Percorso veloce: stato/eventi dall'host verso un ospite, inoltrati senza rielaborarli
+    const fast = /^\{"t":"(st|ev)","to":(\d)/.exec(str.slice(0, 30));
+    if (fast) {
+      const rm = ws.room;
+      if (!rm || ws !== rm.host) return;
+      const p = rm.players[+fast[2]];
+      if (p && p !== ws) send(p, str);
+      return;
+    }
     let m;
-    try { m = JSON.parse(raw); } catch (e) { return; }
+    try { m = JSON.parse(str); } catch (e) { return; }
     const r = ws.room;
 
     if (m.t === 'create') {
