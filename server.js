@@ -32,7 +32,8 @@ function boards() {
     round: top(sp, 'round'),
     kills: top(sp, 'kills'),
     time: top(sp, 'time'),
-    wins: [...w].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, v]) => ({ name, v }))
+    wins: [...w].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, v]) => ({ name, v })),
+    coop: top(board.filter(e => e.mode === 'co'), 'round')
   };
 }
 
@@ -51,7 +52,7 @@ const server = http.createServer((req, res) => {
         const e = JSON.parse(b);
         const name = String(e.name || '').trim().slice(0, 12);
         const n = k => Math.max(0, Math.min(100000, Math.floor(+e[k] || 0)));
-        if (!name || !['sp', 'mp'].includes(e.mode)) throw new Error('bad');
+        if (!name || !['sp', 'mp', 'co'].includes(e.mode)) throw new Error('bad');
         board.push({ name, mode: e.mode, round: n('round'), kills: n('kills'), time: n('time'), win: !!e.win, at: Date.now() });
         if (board.length > 5000) board = board.slice(-5000);
         dirty = true;
@@ -76,8 +77,8 @@ function newCode() {
   do { c = Array.from({ length: 4 }, () => L[Math.random() * L.length | 0]).join(''); } while (rooms.has(c));
   return c;
 }
-function lobby(r) {
-  r.players.forEach((p, i) => { if (p) { p.slot = i; send(p, { t: 'lobby', players: names(r), you: i }); } });
+function lobby(r, re) {
+  r.players.forEach((p, i) => { if (p) { p.slot = i; send(p, { t: 'lobby', players: names(r), you: i, re: re ? 1 : 0 }); } });
 }
 
 wss.on('connection', ws => {
@@ -121,6 +122,13 @@ wss.on('connection', ws => {
       if (!r || r.host !== ws || r.started) return;
       r.started = true;
       r.players.forEach((p, i) => send(p, { t: 'start', players: names(r), you: i }));
+
+    } else if (m.t === 'rematch') {
+      // l'host riapre la stanza: tutti tornano nella lobby
+      if (!r || r.host !== ws || !r.started) return;
+      r.started = false;
+      r.players = r.players.filter(Boolean);
+      lobby(r, true);
 
     } else if (m.t === 'in') {
       // ospite -> host
